@@ -16,6 +16,7 @@ import { pickCover } from "./lib/capas.mjs";
 import { hasDb, pickedItemIds, publishOffer, recordPick } from "./lib/vitrine.mjs";
 import { hasTelegram, sendPreview, sendText } from "./lib/telegram.mjs";
 import { hasMeta, publishSocial } from "./lib/social.mjs";
+import { ehModa } from "./lib/moda.mjs";
 import { BRAND } from "../lib/brand.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -137,6 +138,7 @@ async function main() {
     link: offer?.id ? `${(process.env.VITRINE_URL || BRAND.site).replace(/\/$/, "")}/r/${offer.id}?s=fb` : link,
     linkThreads: offer?.id ? `${(process.env.VITRINE_URL || BRAND.site).replace(/\/$/, "")}/r/${offer.id}?s=th` : null,
     targets,
+    moda: ehModa(p.name),
   });
   for (const [k, v] of Object.entries(results)) log(`Postado no ${k}: ${v}`);
   if (hasTelegram()) {

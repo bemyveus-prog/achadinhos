@@ -20,6 +20,7 @@ import { renderReel2 } from "./lib/reels2.mjs";
 import { shortName, brl, salesLabel } from "./lib/textos.mjs";
 import { hasTelegram, sendText, sendVideo } from "./lib/telegram.mjs";
 import { hasMeta, postReel, postFacebookReel, paginasFacebook, uploadPublic } from "./lib/social.mjs";
+import { ehModa } from "./lib/moda.mjs";
 import { hasCJ, productBySku, productVideos, bestFreeVideo, downloadVideo } from "./lib/cj.mjs";
 import { BRAND } from "../lib/brand.mjs";
 import { claude, hasIA } from "./lib/ia.mjs";
@@ -394,8 +395,10 @@ async function main() {
     log("Não postei no Instagram: vídeo só com foto parada (o Instagram não entrega). Ficou no Telegram para você decidir.");
   } else if (postarJa) {
     if (!hasMeta()) throw new Error("Falta META_PAGE_TOKEN para postar.");
-    const url = await postReel(file, legenda, `reels2-${offerId}`);
-    log(`Postado: ${url}`);
+    const moda = ehModa(p.name);
+    if (moda) log("Produto de moda: vai só para o Instagram Look da Moda.");
+    const url = await postReel(file, legenda, `reels2-${offerId}`, { moda });
+    log(`Postado${moda ? " (Look da Moda)" : ""}: ${url}`);
     // Facebook Reels: mesmo vídeo, legenda com o link direto da Shopee (desligue com FB_REELS=nao)
     if (process.env.META_PAGE_ID && env("FB_REELS", "") !== "nao") {
       try {

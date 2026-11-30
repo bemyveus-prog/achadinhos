@@ -122,6 +122,8 @@ jobs:
           META_PAGES_JSON: ${{ secrets.META_PAGES_JSON }}
           FB_REELS_RASCUNHO: ${{ vars.FB_REELS_RASCUNHO }}
           META_IG_USER_ID: ${{ secrets.META_IG_USER_ID }}
+          META_IG_USER_ID_MODA: ${{ secrets.META_IG_USER_ID_MODA }}
+          META_IG_TOKEN_MODA: ${{ secrets.META_IG_TOKEN_MODA }}
           FISH_API_KEY: ${{ secrets.FISH_API_KEY }}
           ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
           ELEVENLABS_VOICE_ID: ${{ vars.ELEVENLABS_VOICE_ID }}

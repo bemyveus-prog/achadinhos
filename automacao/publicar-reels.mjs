@@ -5,6 +5,7 @@
 // Um marcador em storage (capas/yt/reels-<id>.txt) impede postar o mesmo Reels duas vezes no YouTube.
 import { createClient } from "@supabase/supabase-js";
 import { postReelUrl, postFacebookReel, paginasFacebook } from "./lib/social.mjs";
+import { ehModa } from "./lib/moda.mjs";
 import { hasTelegram, sendText } from "./lib/telegram.mjs";
 import { hasYouTube, postShort, textosYouTube, regrasYouTube, registrarYouTube, lerMetaYouTube } from "./lib/youtube.mjs";
 import { BRAND } from "../lib/brand.mjs";
@@ -82,13 +83,15 @@ async function main() {
   if (soYouTube) { await youtube(r); return; }
   if (r.status === "postado") { console.log("Já postado:", r.ig_url); return; }
   try {
-    const url = await postReelUrl(r.video_url, r.caption);
+    const { data: of } = r.offer_id ? await sb.from("offers").select("title").eq("id", r.offer_id).maybeSingle() : { data: null };
+    const moda = ehModa(of?.title || "");
+    const url = await postReelUrl(r.video_url, r.caption, { moda });
     await sb.from("reels_pendentes").update({ status: "postado", ig_url: url }).eq("id", id);
     console.log("Postado:", url);
-    if (hasTelegram()) await sendText(`✅ Reels #${r.offer_id} postado no Instagram:\n${url}`).catch(() => {});
+    if (hasTelegram()) await sendText(`✅ Reels #${r.offer_id} postado no Instagram${moda ? " Look da Moda" : ""}:\n${url}`).catch(() => {});
     await facebook(r);
     await youtube(r);
-    await threads(r);
+    if (!moda) await threads(r); // Threads é da conta principal: moda fica só no Look da Moda
   } catch (e) {
     await sb.from("reels_pendentes").update({ status: "erro", erro: e.message }).eq("id", id);
     if (hasTelegram()) await sendText(`❌ Não consegui postar o Reels #${r.offer_id}: ${e.message}`).catch(() => {});
