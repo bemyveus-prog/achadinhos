@@ -92,7 +92,7 @@ async function main() {
       let link = BRAND.site, nome = "";
       if (p.n) {
         const { data: off } = await sb.from("offers").select("id,title").eq("id", Number(p.n)).maybeSingle();
-        if (off) { link = `${BRAND.site}/r/${off.id}`; nome = String(off.title || "").split(/\s+/).slice(0, 6).join(" "); }
+        if (off) { link = `${BRAND.site}/r/${off.id}?s=eq`; nome = String(off.title || "").split(/\s+/).slice(0, 6).join(" "); }
       }
       const texto = [
         `Aqui está${nome ? ` o ${nome}` : ""}${p.n ? ` (achadinho #${p.n})` : ""} 👇`,

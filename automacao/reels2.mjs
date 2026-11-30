@@ -415,7 +415,7 @@ async function main() {
       const { hasThreads, postThreadsVideo, textoThreads } = await import("./lib/threads.mjs");
       if (await hasThreads()) {
         const [vurl] = await uploadPublic([file], `threads-${offerId}-${Date.now()}`, "video/mp4");
-        const tl = await postThreadsVideo(vurl, textoThreads(legenda, `${BRAND.site}/r/${offerId}`), log);
+        const tl = await postThreadsVideo(vurl, textoThreads(legenda, `${BRAND.site}/r/${offerId}?s=th`), log);
         if (hasTelegram()) await sendText(`🧵 Postado no Threads: ${tl}`).catch(() => {});
       }
     } catch (e) { log(`  Threads: ${e.message}`); }
@@ -426,7 +426,7 @@ async function main() {
         const regra = await regrasYouTube(sb, { offerId, temVideo: yt.temVideo && Boolean(yt.file) });
         if (!regra.ok) log(`  YouTube pulado: ${regra.motivo}`);
         else {
-          const { url: ytUrl } = await postShort(yt.file, textosYouTube(legenda, { link: `${VIT}/r/${offerId}`, titulo: yt.titulo }), log);
+          const { url: ytUrl } = await postShort(yt.file, textosYouTube(legenda, { link: `${VIT}/r/${offerId}?s=yt`, titulo: yt.titulo }), log);
           await registrarYouTube(sb, { offerId, url: ytUrl });
           if (hasTelegram()) await sendText(`▶️ Short no YouTube: ${ytUrl}`).catch(() => {});
         }

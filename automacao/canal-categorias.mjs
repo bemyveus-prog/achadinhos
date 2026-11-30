@@ -88,7 +88,7 @@ async function main() {
         expires_at: dias > 0 ? new Date(Date.now() + dias * 86400000).toISOString() : null,
       }).select("id").single();
       if (error) throw new Error(`Supabase: ${error.message}`);
-      p.destino = `${BRAND.site}/r/${data.id}`;
+      p.destino = `${BRAND.site}/r/${data.id}?s=tg`;
     }
   }
 

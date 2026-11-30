@@ -14,7 +14,7 @@ import { hasThreads, postThreadsVideo, textoThreads } from "./lib/threads.mjs";
 async function threads(r) {
   if (!(await hasThreads())) return;
   try {
-    const link = await postThreadsVideo(r.video_url, textoThreads(r.caption, r.offer_id ? `${BRAND.site}/r/${r.offer_id}` : BRAND.site));
+    const link = await postThreadsVideo(r.video_url, textoThreads(r.caption, r.offer_id ? `${BRAND.site}/r/${r.offer_id}?s=th` : BRAND.site));
     if (hasTelegram()) await sendText(`🧵 Postado no Threads:\n${link}`).catch(() => {});
   } catch (e) {
     console.error("Threads:", e.message);
@@ -59,7 +59,7 @@ async function youtube(r) {
     return;
   }
   try {
-    const t = textosYouTube(r.caption, { link: r.offer_id ? `${VITRINE}/r/${r.offer_id}` : VITRINE, titulo: meta.titulo || "" });
+    const t = textosYouTube(r.caption, { link: r.offer_id ? `${VITRINE}/r/${r.offer_id}?s=yt` : VITRINE, titulo: meta.titulo || "" });
     const { url, privacy } = await postShort(meta.videoUrl || r.video_url, t);
     await sb.from("bot_config").upsert({ key: `yt_reels_${r.id}`, value: url, updated_at: new Date().toISOString() });
     await registrarYouTube(sb, { offerId: meta.top ? null : r.offer_id, url });

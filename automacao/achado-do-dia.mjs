@@ -134,8 +134,8 @@ async function main() {
     folder: path.basename(outDir),
     caption: texts.legenda,
     // Facebook: link da vitrine (/r/id), não o da Shopee — os robôs da Meta abrem o link e viravam cliques falsos na Shopee
-    link: offer?.id ? `${(process.env.VITRINE_URL || BRAND.site).replace(/\/$/, "")}/r/${offer.id}` : link,
-    linkThreads: offer?.id ? `${(process.env.VITRINE_URL || BRAND.site).replace(/\/$/, "")}/r/${offer.id}` : null,
+    link: offer?.id ? `${(process.env.VITRINE_URL || BRAND.site).replace(/\/$/, "")}/r/${offer.id}?s=fb` : link,
+    linkThreads: offer?.id ? `${(process.env.VITRINE_URL || BRAND.site).replace(/\/$/, "")}/r/${offer.id}?s=th` : null,
     targets,
   });
   for (const [k, v] of Object.entries(results)) log(`Postado no ${k}: ${v}`);

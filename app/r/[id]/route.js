@@ -15,6 +15,8 @@ export async function GET(req, { params }) {
     return Response.redirect(o?.link || home, 302);
   }
 
+  // origem do clique: ?s=tg (canal Telegram), zap, ig, th (Threads), yt, fb, eq (EU QUERO)… vai junto no campo ref
+  const src = (new URL(req.url).searchParams.get("s") || "").toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 12);
   const { data } = await db().from("offers").select("link,title,image_url").eq("id", id).maybeSingle();
   if (!data?.link) return Response.redirect(home, 302);
 
@@ -35,7 +37,7 @@ export async function GET(req, { params }) {
   if (d.count) {
     await Promise.all([
       db().rpc("increment_clicks", { offer_id: Number(id) }).then(() => {}, () => {}),
-      db().from("click_events").insert({ offer_id: Number(id), ua: (req.headers.get("user-agent") || "").slice(0, 300), ref: (req.headers.get("referer") || "").slice(0, 200) }).then(() => {}, () => {}),
+      db().from("click_events").insert({ offer_id: Number(id), ua: (req.headers.get("user-agent") || "").slice(0, 300), ref: ((src ? `s:${src} ` : "") + (req.headers.get("referer") || "")).slice(0, 200) }).then(() => {}, () => {}),
     ]);
   }
   // Android dentro do Instagram/Facebook/Threads/TikTok: o navegador interno abre a Shopee na versão web, sem login,

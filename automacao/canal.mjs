@@ -90,7 +90,8 @@ async function main() {
       if (error) throw new Error(`Supabase: ${error.message}`);
       id = data.id;
     }
-    const destino = id ? `${VITRINE}/r/${id}` : link; // pela vitrine conta o clique
+    const destino = id ? `${VITRINE}/r/${id}?s=tg` : link; // pela vitrine conta o clique (s=tg: veio do canal do Telegram)
+    const destinoZap = id ? `${VITRINE}/r/${id}?s=zap` : link;
     const nome = shortName(p.name, 9);
     const linha = await frase(p);
     const de = p.originalPrice && p.originalPrice > p.price ? p.originalPrice : null;
@@ -121,7 +122,7 @@ async function main() {
       de ? `De ~${brl(de)}~ por *${brl(p.price)}* 🔥 -${Math.round(p.discount)}%` : `Por *${brl(p.price)}*`,
       prova,
       ``,
-      `👉 ${destino}`,
+      `👉 ${destinoZap}`,
       `_Preço pode mudar a qualquer momento._`,
     ].filter((l, i, a) => l !== "" || a[i - 1] !== "").join("\n");
 
