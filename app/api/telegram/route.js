@@ -7,6 +7,7 @@ import { ALI_RE, isAli, aliProduct } from "@/lib/aliexpress";
 const AMAZON_RE = new RegExp(`${AMZ_RE.source}|${SHEIN_RE.source}|${ALI_RE.source}`, "i");
 const lojaNome = (u) => (isShein(u) ? "Shein" : isAli(u) ? "AliExpress" : "Amazon");
 import { db, hasDb } from "@/lib/supabase";
+import { PERFIS, keysDeMascara, tecladoPostagem } from "@/lib/perfis.mjs";
 import { relatorioImagem } from "@/lib/relatorioImg";
 import { hasShopeeApi, parseShopeeIds, shopeeConversions, shopeeProduct, shopeeSearch, shopeeShops, shopeeShortLinkSub } from "@/lib/shopee";
 import { allowedChat, brl, CAT_ALIAS, CATEGORIAS, commissionLine, esc, hasBot, normalize, pct, score, tg, webhookSecret } from "@/lib/telegramBot";
@@ -296,7 +297,8 @@ async function onButton(q) {
     return search(chat, { shopId: data.split(":")[1], label: "Produtos da loja", modo: "b" });
   }
   if (data.startsWith("ls:")) return addShop(chat, q, data.split(":")[1]);
-  if (data.startsWith("pub:") || data.startsWith("nopub:")) return approveReels(chat, q, data);
+  if (data.startsWith("pd:")) return togglePerfil(chat, q, data);
+  if (data.startsWith("pub:") || data.startsWith("pgo:") || data.startsWith("nopub:")) return approveReels(chat, q, data);
   if (data.startsWith("yt:")) return postYouTube(chat, q, data);
   if (data.startsWith("ev:")) return usarVozBotao(chat, q, data);
   if (data.startsWith("fv:")) return usarFishBotao(chat, q, data);
@@ -810,8 +812,17 @@ async function dispatchWorkflow(file, inputs) {
   }
 }
 
+// marca/desmarca um perfil de destino no teclado do vídeo (pd:id:indice:mascara)
+async function togglePerfil(chat, q, data) {
+  const [, id, bit, mask] = data.split(":");
+  const nova = Number(mask) ^ (1 << Number(bit));
+  if (q.message?.message_id) await tg("editMessageReplyMarkup", { chat_id: chat, message_id: q.message.message_id, reply_markup: tecladoPostagem(id, nova) }).catch(() => {});
+  return tg("answerCallbackQuery", { callback_query_id: q.id });
+}
+
 async function approveReels(chat, q, data) {
-  const [action, id] = data.split(":");
+  const [action, id, maskStr] = data.split(":");
+  const perfis = action === "pgo" ? keysDeMascara(maskStr) : [];
   const { data: r } = await db().from("reels_pendentes").select("id,status,offer_id,ig_url").eq("id", Number(id)).maybeSingle();
   if (!r) return tg("answerCallbackQuery", { callback_query_id: q.id, text: "Não achei esse Reels" });
   const setButton = (text) => q.message?.message_id && tg("editMessageReplyMarkup", { chat_id: chat, message_id: q.message.message_id,
@@ -823,14 +834,15 @@ async function approveReels(chat, q, data) {
     await setButton("🗑️ Descartado");
     return tg("answerCallbackQuery", { callback_query_id: q.id, text: "Descartado" });
   }
+  if (action === "pgo" && !perfis.length) return tg("answerCallbackQuery", { callback_query_id: q.id, text: "Marque pelo menos um perfil", show_alert: true });
   try {
-    await dispatchWorkflow("publicar-reels.yml", { id: String(r.id) });
+    await dispatchWorkflow("publicar-reels.yml", action === "pgo" ? { id: String(r.id), perfis: perfis.join(",") } : { id: String(r.id) });
   } catch (e) {
     await tg("answerCallbackQuery", { callback_query_id: q.id, text: "Erro ao postar" });
     return say(chat, `⚠️ ${esc(e.message)}`);
   }
   await db().from("reels_pendentes").update({ status: "postando" }).eq("id", r.id);
-  await setButton("⏳ Postando no Instagram…");
+  await setButton(action === "pgo" ? `⏳ Postando: ${perfis.map((k) => PERFIS.find((p) => p.k === k)?.nome).join(" + ")}…` : "⏳ Postando no Instagram…");
   await tg("answerCallbackQuery", { callback_query_id: q.id, text: "Postando! Te aviso aqui quando sair." });
 }
 

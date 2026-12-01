@@ -6,6 +6,7 @@
 //   node reels2.mjs --oferta 91                   produto que já está na vitrine
 //   --postar                                      também posta no Instagram
 import path from "path";
+import { tecladoSugerido } from "../lib/perfis.mjs";
 import { writeFile } from "fs/promises";
 import { fileURLToPath } from "url";
 import { createClient } from "@supabase/supabase-js";
@@ -385,7 +386,7 @@ async function main() {
           const ytUrl = yt.file && yt.file !== file ? (await uploadPublic([yt.file], `reels2yt-${offerId}-${Date.now()}`, "video/mp4"))[0] : null;
           await salvarMetaYouTube(sb, data.id, { temVideo: yt.temVideo && Boolean(yt.file), titulo: yt.titulo, videoUrl: ytUrl });
         } catch (e) { log(`  meta YouTube: ${e.message}`); }
-        markup = { inline_keyboard: [[{ text: "📤 Postar no Instagram", callback_data: `pub:${data.id}` }], [{ text: "▶️ Postar no YouTube", callback_data: `yt:${data.id}` }], [{ text: "🗑️ Descartar", callback_data: `nopub:${data.id}` }]] };
+        markup = tecladoSugerido(data.id, p.name);
       } catch (e) { log(`  aprovação: ${e.message}`); }
     }
     await sendVideo(file, `🎬 Reels #${offerId} (${seconds.toFixed(0)} s)${postarJa ? " · postando no Instagram…" : ""}${resumoAnalise() ? `\n\n${resumoAnalise()}` : ""}\n\nLegenda:\n\n${legenda}`.slice(0, 1024), markup);
