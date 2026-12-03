@@ -196,6 +196,7 @@ async function onText(msg) {
   if (cmd === "voz") return escolherVoz(chat, arg);
   if (cmd === "fish") return fishVozes(chat, arg);
   if (cmd === "relatorio" || cmd === "relatório" || cmd === "vendas") return relatorio(chat, arg);
+  if (cmd === "cj") return cjBuscar(chat, text, null);
   if (cmd === "reels" || cmd === "shopee" || cmd === "link" || cmd === "tiktok") {
     const { head, fala } = parseReels(text);
     return startReels(chat, head, fala, "", cmd === "shopee" ? "shopee" : cmd === "link" ? "link" : cmd === "tiktok" ? "tiktok" : "instagram", (cmd === "link" || cmd === "tiktok") && !fala ? { gerarFala: true } : {});
@@ -297,6 +298,7 @@ async function onButton(q) {
     return search(chat, { shopId: data.split(":")[1], label: "Produtos da loja", modo: "b" });
   }
   if (data.startsWith("ls:")) return addShop(chat, q, data.split(":")[1]);
+  if (data.startsWith("cjv:")) return cjUsar(chat, q, data.slice(4));
   if (data.startsWith("pd:")) return togglePerfil(chat, q, data);
   if (data.startsWith("pub:") || data.startsWith("pgo:") || data.startsWith("nopub:")) return approveReels(chat, q, data);
   if (data.startsWith("yt:")) return postYouTube(chat, q, data);
@@ -367,6 +369,7 @@ async function onPhoto(msg) {
   const fm = cap.match(/^\/?foto\s+#?(\d+)/i);
   if (fm) return saveOfferPhoto(chat, msg, Number(fm[1]));
   // várias fotos (álbum) ou foto com link/comando: vira vídeo do produto
+  if (/^\/?cj\b/i.test(cap)) return cjBuscar(msg.chat.id, cap, msg.photo?.[msg.photo.length - 1]?.file_id || msg.document?.file_id || null);
   if (!/^\/?capas?\b/i.test(cap) && (msg.media_group_id || SHOPEE_RE.test(cap) || AMAZON_RE.test(cap) || /^\/?(reels|shopee|link|tiktok)\b/i.test(cap))) return fotosProduto(msg, cap);
   const m = cap.match(/^\/?capas?\s+(.+)$/i);
   if (!m) return say(chat, `Para usar como capa, mande a foto com a legenda <b>/capa categoria</b>.\nCategorias: ${CAPA_SLUGS.join(", ")}`);
@@ -713,7 +716,7 @@ async function startReels(chat, parts, fala = "", video = "", modo = "instagram"
   const r = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/reels-v2.yml/dispatches`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "vitrine-bot" },
-    body: JSON.stringify({ ref: "main", inputs: { oferta: num, cj_sku: sku, fala, video, modo: `${modo}+${layout || ""}${semFrase ? "+semfrase" : ""}`.replace(/\+$/, ""), ...(extra.fotos ? { fotos: extra.fotos } : {}), ...(extra.gerarFala ? { gerar_fala: "1", contexto: String(extra.contexto || "").slice(0, 900) } : {}), ...(postar ? { postar: "true" } : {}) } }),
+    body: JSON.stringify({ ref: "main", inputs: { oferta: num, cj_sku: extra.cjPid ? `pid:${extra.cjPid}` : sku, fala, video, modo: `${modo}+${layout || ""}${semFrase ? "+semfrase" : ""}`.replace(/\+$/, ""), ...(extra.fotos ? { fotos: extra.fotos } : {}), ...(extra.gerarFala ? { gerar_fala: "1", contexto: String(extra.contexto || "").slice(0, 900) } : {}), ...(postar ? { postar: "true" } : {}) } }),
     cache: "no-store",
   });
   if (r.status !== 204) {
@@ -726,6 +729,40 @@ async function startReels(chat, parts, fala = "", video = "", modo = "instagram"
   if (modo === "link") return say(chat, `🔗 Gerando o vídeo do <b>#${num}</b> com final genérico (clique no link abaixo, sem citar a loja). Chega aqui em uns 2 minutos.`);
   if (modo === "shopee") return say(chat, `🛍️ Gerando o vídeo do <b>#${num}</b> para o <b>Shopee Vídeo</b>${video ? " com o seu vídeo" : sku ? ` com o vídeo da CJ (<code>${esc(sku)}</code>)` : ""}${fala ? " e a sua narração" : ""}.\nChega aqui em uns 2 minutos.`);
   return say(chat, `🎬 Gerando o Reels do <b>#${num}</b>${video && sku ? ` com o seu vídeo + o vídeo da CJ (<code>${esc(sku)}</code>)` : video ? " com o seu vídeo" : sku ? ` com o vídeo da CJ (<code>${esc(sku)}</code>)` : ""}${fala ? " com a sua narração" : ""}${postar ? " e postando no Instagram" : ""}.\nChega aqui em uns 3 minutos.`);
+}
+
+// /cj: foto (legenda "/cj") ou "/cj busca: palavras" → o GitHub acha produtos da CJ com vídeo grátis e manda as opções.
+// O resto do comando (modo, número/produto:, limpo, texto:) fica guardado e é usado quando você toca em "Usar o vídeo deste".
+async function cjBuscar(chat, text, fileId) {
+  const full = String(text || "").replace(/^\/?cj(@\S+)?/i, "").trim();
+  const mb = full.match(/(?:^|\s)busca:\s*([^\n]+?)(?=\s+(?:texto:|produto:|nome:)|\n|$)/i);
+  const termo = mb ? mb[1].trim() : "";
+  const resto = full.replace(mb ? mb[0] : "", " ").replace(/\s+/g, " ").trim();
+  if (!fileId && !termo) return say(chat, "Use assim:\n<b>/cj</b> na legenda de uma <b>foto</b> do produto, ou\n<b>/cj busca: escorredor de louça</b>\nDepois do /cj você pode dizer o destino e o formato: <b>/cj tiktok limpo produto: Nome texto: sua narração</b> (ou <b>shopee</b> / <b>reels</b> + número da vitrine).");
+  if (!hasDb()) return say(chat, "Supabase não configurado na Vercel.");
+  const m = resto.match(/^(tiktok|shopee|reels|link)\b\s*/i);
+  const modo = m ? m[1].toLowerCase() : "tiktok";
+  const cmdRest = (m ? resto.slice(m[0].length) : resto).trim();
+  await db().from("bot_config").upsert({ key: `cj_pend_${chat}`, value: JSON.stringify({ modo, rest: cmdRest }), updated_at: new Date().toISOString() });
+  try { await dispatchWorkflow("cj-busca.yml", { chat: String(chat), file_id: fileId || "", termo }); }
+  catch (e) { return say(chat, `⚠️ ${esc(e.message)}`); }
+  return say(chat, `🔎 Procurando no CJ produtos com vídeo grátis${fileId ? " pela sua foto" : ""}. Te mando as opções em ~1 minuto.\nDestino: <b>${modo}</b>${cmdRest ? ` · ${esc(cmdRest.slice(0, 80))}` : ""}`);
+}
+
+// botão "🎬 Usar o vídeo deste": gera o vídeo com o vídeo grátis do produto da CJ escolhido
+async function cjUsar(chat, q, pid) {
+  await tg("answerCallbackQuery", { callback_query_id: q.id, text: "Ok, gerando o vídeo…" }).catch(() => {});
+  const { data } = await db().from("bot_config").select("value").eq("key", `cj_pend_${chat}`).maybeSingle();
+  let pend = { modo: "tiktok", rest: "" };
+  try { if (data?.value) pend = JSON.parse(data.value); } catch {}
+  const { head, fala } = parseReels(`/${pend.modo} ${pend.rest}`);
+  // TikTok sem número nem "produto:": usa o nome do produto da CJ que você escolheu
+  if (pend.modo === "tiktok" && !head.some((a) => /^#?\d+$/.test(a)) && !head.some((a) => /^(produto|nome):?$/i.test(a)) && head.every((a) => /^(m[aá]scara|cheio|limpo|puro|ambos|postar|sem-?frase)$/i.test(a))) {
+    const nomeCj = String(q.message?.caption || "").split("\n")[0].replace(/^\d+\.\s*/, "").slice(0, 100).trim();
+    if (nomeCj) head.unshift("produto:", ...nomeCj.split(/\s+/));
+  }
+  const modo = pend.modo === "shopee" ? "shopee" : pend.modo === "link" ? "link" : pend.modo === "tiktok" ? "tiktok" : "instagram";
+  return startReels(chat, head, fala, "", modo, { cjPid: pid, ...(!fala && (modo === "link" || modo === "tiktok") ? { gerarFala: true } : {}) });
 }
 
 // "/reels 123 SKU texto: narração" (o texto também pode vir nas linhas de baixo)

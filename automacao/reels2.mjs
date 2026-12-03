@@ -220,7 +220,7 @@ async function main() {
   }
   if (opt("--cj")) {
     if (!hasCJ()) throw new Error("Falta o secret CJ_API_KEY");
-    const prod = await productBySku(opt("--cj"));
+    const prod = /^pid:/i.test(opt("--cj")) ? { pid: opt("--cj").slice(4).trim(), name: "produto escolhido no /cj" } : await productBySku(opt("--cj")); // "pid:ID" vem do botão do /cj
     if (!prod) throw new Error(`Não achei o SKU ${opt("--cj")} na CJ`);
     log(`CJ: ${prod.name}`);
     const vids = await productVideos(prod.pid);
