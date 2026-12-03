@@ -6,9 +6,11 @@ async function gql(query) {
   const r = await fetch("https://open-api.affiliate.shopee.com.br/graphql", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `SHA256 Credential=${id}, Timestamp=${ts}, Signature=${sig}` }, body: payload });
   return r.json();
 }
-for (const t of ["ProductOfferV2", "ShopOfferV2", "Query"]) {
-  const j = await gql(`{ __type(name:"${t}") { fields { name } } }`);
-  const nomes = (j.data?.__type?.fields || []).map((f) => f.name);
-  console.log(t, "=>", nomes.join(", ") || JSON.stringify(j).slice(0, 200));
-  console.log("  campos de vídeo/mídia:", nomes.filter((n) => /video|media|clip|review|rating|image/i.test(n)).join(", ") || "nenhum");
+const q = await gql(`{ __type(name:"Query") { fields { name args { name type { name kind ofType { name } } } type { name kind ofType { name } } } } }`);
+for (const f of q.data.__type.fields.filter((x) => /Feed/.test(x.name))) console.log(f.name, "args:", f.args.map((a) => a.name).join(","), "tipo:", f.type.name || f.type.ofType?.name);
+const nomeTipo = (f) => f.type.name || f.type.ofType?.name;
+for (const f of q.data.__type.fields.filter((x) => /Feed/.test(x.name))) {
+  const t = nomeTipo(f);
+  const j = await gql(`{ __type(name:"${t}") { fields { name type { name ofType { name } } } } }`);
+  console.log(t, "=>", (j.data?.__type?.fields || []).map((x) => x.name).join(", "));
 }
