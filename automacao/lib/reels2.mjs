@@ -397,7 +397,7 @@ export async function renderReel2(p, { cover, nome, number, handle, comment, out
     subs: (() => { const w = scenes[0].say.split(/\s+/).filter(Boolean); const out = []; for (let i = 0; i < w.length; i += 5) out.push(w.slice(i, i + 5).join(" ")); return out; })(),
     voiceDur: voice[0]?.duration || 0,
     handle: handle || BRAND.handle,
-    semHandle: modo === "tiktok",
+    semHandle: modo === "tiktok" || modo === "shopee",
     modo: modoTela,
     ctaTela: ctaShopee.tela,
     ctaInstaTela: ctaInsta.tela,
@@ -433,6 +433,6 @@ export async function renderReel2(p, { cover, nome, number, handle, comment, out
   await writeFile(path.join(outDir, "roteiro.txt"), scenes.map((s, i) => `${i + 1}. [${s.key}] ${s.say}`).join("\n") + "\n");
   await rm(tmp, { recursive: true, force: true });
   // TikTok Shop: sem @ do Instagram na tela
-  if (modo !== "tiktok") await marcaDagua(file, typeof log === "function" ? log : console.log);
+  if (modo !== "tiktok" && modo !== "shopee") await marcaDagua(file, typeof log === "function" ? log : console.log);
   return { file, seconds: total, scenes };
 }
