@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 // /cj: acha produtos da CJ com vídeo grátis a partir de uma foto (ou de palavras) e manda as opções no Telegram.
 //   env: CJ_FILE_ID (foto do Telegram) e/ou CJ_TERMO (busca em português ou inglês), CJ_CHAT (chat que pediu)
-import { hasCJ, searchVideoProducts, productVideos, bestFreeVideo } from "./lib/cj.mjs";
+import { hasCJ, searchVideoProducts, productVideos, bestFreeVideo, ladoMenor } from "./lib/cj.mjs";
+
+// só vídeo HD ou melhor (menor lado >= 720 px); troque com a variável CJ_MIN_LADO
+const MIN_LADO = Number(process.env.CJ_MIN_LADO) || 720;
 import { claude } from "./lib/ia.mjs";
 
 const env = (k, d = "") => (process.env[k] ?? "").trim() || d;
@@ -61,17 +64,19 @@ async function main() {
   for (const p of vistos.values()) {
     if (ok.length >= 5) break;
     try {
-      const best = bestFreeVideo(await productVideos(p.id));
+      const vids = await productVideos(p.id);
+      const best = bestFreeVideo(vids, { minLado: MIN_LADO });
       if (best) ok.push({ ...p, best });
+      else log(`  ${p.id}: sem vídeo grátis HD (${vids.filter((v) => v.free).map((v) => `${v.w}x${v.h}`).join(", ") || "nenhum grátis"})`);
     } catch (e) { log(`vídeos de ${p.id}: ${e.message}`); }
   }
   if (!ok.length) {
-    await say(`🔎 Procurei "${esc(nome || termo)}" no CJ (${esc(buscas.join(", "))}), mas não achei produto com <b>vídeo grátis</b>.\nTente outras palavras: <b>/cj busca: kitchen organizer</b>`);
+    await say(`🔎 Procurei "${esc(nome || termo)}" no CJ (${esc(buscas.join(", "))}), mas não achei produto com <b>vídeo grátis em HD ou melhor</b> (mínimo ${MIN_LADO}p).\nTente outras palavras: <b>/cj busca: kitchen organizer</b>`);
     return;
   }
-  await say(`🔎 Achei ${ok.length} produto(s) no CJ com vídeo grátis para <b>${esc(nome || termo)}</b>. Veja a foto de cada um: só use se for o <b>mesmo produto</b> do seu.`);
+  await say(`🔎 Achei ${ok.length} produto(s) no CJ com vídeo grátis <b>em HD ou melhor</b> para <b>${esc(nome || termo)}</b>. Veja a foto de cada um: só use se for o <b>mesmo produto</b> do seu.`);
   for (const [i, p] of ok.entries()) {
-    const cap = `${i + 1}. ${esc(String(p.name).slice(0, 120))}\n🎞️ vídeo grátis de ${Math.round(p.best.duration)} s${Number(p.best.h) > Number(p.best.w) ? " (vertical)" : ""}${p.price ? ` · US$ ${p.price}` : ""}`;
+    const cap = `${i + 1}. ${esc(String(p.name).slice(0, 120))}\n🎞️ vídeo grátis ${ladoMenor(p.best) >= 1080 ? "Full HD" : "HD"} (${p.best.w}x${p.best.h}) de ${Math.round(p.best.duration)} s${Number(p.best.h) > Number(p.best.w) ? " (vertical)" : ""}${p.price ? ` · US$ ${p.price}` : ""}`;
     const extra = { parse_mode: "HTML", reply_markup: { inline_keyboard: [[{ text: "🎬 Usar o vídeo deste", callback_data: `cjv:${p.id}` }]] } };
     await tg("sendPhoto", { chat_id: CHAT, photo: p.image, caption: cap, ...extra }).catch(() => say(cap, extra));
   }

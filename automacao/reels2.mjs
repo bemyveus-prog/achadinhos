@@ -224,7 +224,7 @@ async function main() {
     if (!prod) throw new Error(`Não achei o SKU ${opt("--cj")} na CJ`);
     log(`CJ: ${prod.name}`);
     const vids = await productVideos(prod.pid);
-    const best = bestFreeVideo(vids);
+    const best = bestFreeVideo(vids, { minLado: /^pid:/i.test(opt("--cj")) ? 720 : 0 }) || (/^pid:/i.test(opt("--cj")) ? null : bestFreeVideo(vids));
     if (!best) throw new Error(`O produto ${opt("--cj")} tem ${vids.length} vídeo(s) na CJ, mas nenhum grátis`);
     const { mkdir } = await import("fs/promises");
     await mkdir(outDir, { recursive: true });
