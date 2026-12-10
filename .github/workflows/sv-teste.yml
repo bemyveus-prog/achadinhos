@@ -25,3 +25,4 @@ jobs:
           META_IG_USER_ID: ${{ secrets.META_IG_USER_ID }}
           META_IG_USER_ID_MODA: ${{ secrets.META_IG_USER_ID_MODA }}
           META_IG_TOKEN_MODA: ${{ secrets.META_IG_TOKEN_MODA }}
+          META_SYS_TOKEN: ${{ secrets.META_SYS_TOKEN }}
