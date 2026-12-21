@@ -30,6 +30,7 @@ const AJUDA = `🤖 <b>Bot de ofertas</b>
 <b>/comissao</b> fone bluetooth → só pela maior comissão, mesmo com poucas vendas
 <b>/categoria</b> motos → os melhores da categoria
 <b>/loja</b> nome → lojas; cada uma tem o botão 🆕 Novidades (o que apareceu na loja desde a última vez)
+<b>/oportunidades</b> mochila escolar → produtos com poucas vendas (até 100) e vários anúncios = pouca concorrência de vídeo. Ex.: /oportunidades lancheira até 200 vendas. Sem palavra: lista padrão
 <b>/ids</b> 10 vestido de festa → busca, põe os melhores na vitrine e devolve só a lista de IDs (para carrosséis)
 <b>/multi</b> 105 → multiplica seus clipes gravados (ganchos g1-g3, desenvolvimentos d1-d3, CTAs c1-c3) em vários vídeos do mesmo produto
 <b>/seguir</b> lovito → acompanha a loja todo dia (/seguidas · /desseguir · /novidades)
@@ -222,6 +223,15 @@ async function onText(msg) {
     return search(chat, { catId: cat[0], label: cat[1], modo: "b" });
   }
   if (cmd === "multi") return multiCmd(chat, arg);
+  if (cmd === "oportunidades" || cmd === "oportunidade") {
+    // "até 200 vendas", "max 200" → limite de vendas somadas por produto (padrão: automacao/oportunidades.config.mjs)
+    let kw = (arg || "").trim(), maxv = "";
+    const mv = kw.match(/(?:\b(?:até|ate|max|máx)\s*)(\d{1,5})(?:\s*vendas?)?/i);
+    if (mv) { maxv = mv[1]; kw = kw.replace(mv[0], " ").replace(/\s+/g, " ").trim(); }
+    try { await dispatchWorkflow("oportunidades.yml", { keywords: kw, chat: String(chat), maxvendas: maxv }); }
+    catch (e) { return say(chat, `⚠️ Não consegui iniciar: ${esc(e.message)}`); }
+    return say(chat, `🎯 Procurando oportunidades${kw ? ` para <b>${esc(kw)}</b>` : " (lista padrão: mochila escolar, kit escolar, lancheira, estojo…)"}${maxv ? ` com até ${maxv} vendas` : ""}. Chega aqui em 2 a 4 minutos.`);
+  }
   if (cmd === "ids" || cmd === "id") return idsBusca(chat, arg);
   if (cmd === "novos") return novos(chat, arg);
   if (cmd === "seguir" || cmd === "seguidas" || cmd === "desseguir" || cmd === "novidades") return lojasSeguidas(chat, cmd, arg);
