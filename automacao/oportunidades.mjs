@@ -37,7 +37,7 @@ async function buscaComRetry(args) {
 }
 
 async function produtosDa(sb, keyword) {
-  const key = "opp_" + createHash("md5").update(keyword.toLowerCase().trim()).digest("hex").slice(0, 16);
+  const key = "opp2_" + createHash("md5").update(keyword.toLowerCase().trim()).digest("hex").slice(0, 16);
   const { data: row } = await sb.from("bot_config").select("value").eq("key", key).maybeSingle();
   try {
     const c = row?.value ? JSON.parse(row.value) : null;
