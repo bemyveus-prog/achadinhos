@@ -1,14 +1,21 @@
-// Teste honesto: abre o link público como qualquer cliente de prévia, sem fingir ser navegador nem crawler de outra empresa.
-const URL0 = "https://vt.tiktok.com/ZS9aqC745h5ok-EQqYk/";
-const res = await fetch(URL0, { redirect: "follow", headers: { "User-Agent": "Mozilla/5.0 (compatible; MinhasOfertasPreview/1.0)", "Accept-Language": "pt-BR,pt;q=0.9" }, signal: AbortSignal.timeout(25000) });
+import { gql } from "./lib/shopee.mjs";
+const L = "https://s.shopee.com.br/4B2T7Xc5PP";
+const res = await fetch(L, { redirect: "follow", headers: { "User-Agent": "Mozilla/5.0 (compatible; MinhasOfertasPreview/1.0)" }, signal: AbortSignal.timeout(25000) });
 const u = new URL(res.url);
-console.log("STATUS:", res.status, "| destino:", u.host + u.pathname);
-const html = await res.text();
-console.log("TAMANHO html:", html.length);
-const og = (p) => html.match(new RegExp(`<meta[^>]+(?:property|name)=["']${p}["'][^>]+content=["']([^"']*)["']`, "i"))?.[1] || html.match(new RegExp(`<meta[^>]+content=["']([^"']*)["'][^>]+(?:property|name)=["']${p}["']`, "i"))?.[1] || null;
-console.log("og:title:", (og("og:title") || "(nenhum)").slice(0, 150));
-console.log("og:image:", og("og:image") || "(nenhum)");
-const imgs = [...new Set((html.match(/https?:\/\/[^"'\\\s]+?\.(?:jpe?g|png|webp)(?:~[^"'\\\s]*)?/gi) || []))];
-console.log("IMAGENS no html:", imgs.length);
-for (const i of imgs.slice(0, 12)) console.log(" -", i.slice(0, 160));
-console.log("Parece captcha/bloqueio?", /captcha|verify|access denied|robot/i.test(html.slice(0, 5000)));
+console.log("STATUS:", res.status, "| destino:", u.host + u.pathname, "| query:", [...u.searchParams.keys()].join(","));
+let m = u.pathname.match(/(?:product|i)[\/.](\d+)[\/.](\d+)/) || u.pathname.match(/-i\.(\d+)\.(\d+)/);
+if (!m) { const h = await res.text(); const mm = h.match(/(?:shopId|shopid)["':=\s]+(\d{5,})[\s\S]{0,80}?(?:itemId|itemid)["':=\s]+(\d{5,})/i); if (mm) m = mm; console.log("html len", h.length); }
+if (!m) { console.log("Não achei shopId/itemId"); process.exit(0); }
+const [_, shopId, itemId] = m;
+console.log("shopId", shopId, "itemId", itemId);
+const d = await gql(`{ productOfferV2(itemId: ${itemId}, shopId: ${shopId}, limit: 5) { nodes { itemId productName price priceMin priceMax sales ratingStar commissionRate shopName periodStartTime periodEndTime } } }`);
+for (const n of d.productOfferV2.nodes) console.log("API:", JSON.stringify(n).slice(0, 500));
+const nome = d.productOfferV2.nodes[0]?.productName;
+if (nome) {
+  const k = nome.split(/\s+/).slice(0, 5).join(" ");
+  for (const sortType of [1, 2]) {
+    const r = await gql(`{ productOfferV2(keyword: ${JSON.stringify(k)}, sortType: ${sortType}, limit: 50) { nodes { itemId sales productName shopName } } }`);
+    const a = r.productOfferV2.nodes;
+    console.log(`BUSCA "${k}" sort ${sortType}: ${a.length} anúncios; esse item aparece?`, a.some((x) => String(x.itemId) === itemId), "| vendas dos 10 primeiros:", a.slice(0, 10).map((x) => x.sales).join(","));
+  }
+}
