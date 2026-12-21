@@ -1,12 +1,9 @@
 import { gql, searchOffers } from "./lib/shopee.mjs";
-const tipos = ["ProductOfferV2", "ShopeeOfferV2", "Query", "Mutation", "ProductOfferV2Connection", "GenerateShortLinkInput", "ShortLinkResult"];
-for (const t of tipos) {
-  try {
-    const d = await gql(`{ __type(name: "${t}") { name fields { name type { name kind ofType { name } } args { name } } inputFields { name } } }`);
-    const x = d.__type;
-    if (!x) { console.log("TIPO", t, "-> não existe"); continue; }
-    console.log("TIPO", t, ":", (x.fields || x.inputFields || []).map((f) => f.name + (f.args?.length ? `(${f.args.map((a) => a.name).join(",")})` : "")).join(", "));
-  } catch (e) { console.log("TIPO", t, "ERRO", e.message.slice(0, 120)); }
-}
-const r = await searchOffers({ keyword: "vestido de festa", limit: 2, sortType: 2 });
-console.log("AMOSTRA:", JSON.stringify(r.nodes?.[0] || {}).slice(0, 500));
+const d = await gql(`{ __type(name: "ProductOfferV2") { fields { name type { name kind ofType { name } } } } }`);
+console.log("CAMPOS:", d.__type.fields.map((f) => `${f.name}:${f.type.name || f.type.ofType?.name}`).join(", "));
+const q = await gql(`{ __type(name: "Query") { fields { name args { name type { name } } } } }`);
+const po = q.__type.fields.find((f) => f.name === "productOfferV2");
+console.log("ARGS productOfferV2:", po.args.map((a) => `${a.name}:${a.type.name}`).join(", "));
+const r = await searchOffers({ keyword: "mochila escolar", limit: 50, sortType: 2 });
+console.log("TOTAL pagina:", r.nodes?.length, "| paginacao:", JSON.stringify(r.pageInfo || {}));
+for (const n of (r.nodes || []).slice(0, 6)) console.log("AMOSTRA:", JSON.stringify({ itemId: n.itemId, nome: n.productName?.slice(0, 70), preco: n.price, vendas: n.sales, nota: n.ratingStar, com: n.commissionRate, comRs: n.commission, loja: n.shopName, tipo: n.shopType }));
