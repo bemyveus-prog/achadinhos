@@ -29,6 +29,11 @@ const AJUDA = `🤖 <b>Bot de ofertas</b>
 <b>/buscar</b> fone bluetooth → produtos de maior comissão (com vendas e nota boas)
 <b>/comissao</b> fone bluetooth → só pela maior comissão, mesmo com poucas vendas
 <b>/categoria</b> motos → os melhores da categoria
+<b>/loja</b> nome → lojas; cada uma tem o botão 🆕 Novidades (o que apareceu na loja desde a última vez)
+<b>/ids</b> 10 vestido de festa → busca, põe os melhores na vitrine e devolve só a lista de IDs (para carrosséis)
+<b>/multi</b> 105 → multiplica seus clipes gravados (ganchos g1-g3, desenvolvimentos d1-d3, CTAs c1-c3) em vários vídeos do mesmo produto
+<b>/seguir</b> lovito → acompanha a loja todo dia (/seguidas · /desseguir · /novidades)
+<b>/novos</b> moda → produtos que apareceram na categoria desde a última vez (1ª vez: cria a base e mostra os promissores)
 <b>/reels</b> 105 SKU-da-CJ texto: sua narração → gera o Reels do produto #105 com o vídeo real da CJ (chega aqui em ~3 min). Sem SKU usa só a foto. Acrescente <i>postar</i> para já postar no Instagram.
 <b>/tiktok</b> 131 → vídeo para o <b>TikTok Shop</b>: abre com o problema/resultado e o final chama para o produto marcado (sem citar a Shopee). Você posta no app e marca o produto do TikTok Shop. Também vale como legenda de um vídeo ou álbum.
 <b>/tiktok produto: Escorredor de louça texto: sua narração</b> (com o vídeo ou as fotos) → para produto que só existe no TikTok Shop, sem item na vitrine.
@@ -216,6 +221,10 @@ async function onText(msg) {
     if (!cat) return search(chat, { keyword: arg, label: arg, modo: "b" });
     return search(chat, { catId: cat[0], label: cat[1], modo: "b" });
   }
+  if (cmd === "multi") return multiCmd(chat, arg);
+  if (cmd === "ids" || cmd === "id") return idsBusca(chat, arg);
+  if (cmd === "novos") return novos(chat, arg);
+  if (cmd === "seguir" || cmd === "seguidas" || cmd === "desseguir" || cmd === "novidades") return lojasSeguidas(chat, cmd, arg);
   if (cmd === "comissao" || cmd === "comissão") {
     if (!arg) return say(chat, "Ex.: /comissao organizador de geladeira");
     return search(chat, { keyword: arg, label: arg, modo: "c" });
@@ -223,6 +232,242 @@ async function onText(msg) {
   if (cmd && cmd !== "buscar") return say(chat, AJUDA);
   if (!arg) return say(chat, "Ex.: /buscar fone bluetooth");
   return search(chat, { keyword: arg, label: arg, modo: "b" });
+}
+
+// /novos: a API da Shopee não ordena por data, então comparamos com o que já vimos na categoria/busca.
+// Guarda os itemId em bot_config (novos_<ref>); o que aparece e não estava lá é "novo".
+async function novos(chat, arg) {
+  if (!arg) return say(chat, `Ex.: /novos moda  ·  /novos fone bluetooth\nCategorias: ${Object.keys(CATEGORIAS).join(", ")}\n\nA Shopee não informa a data de lançamento, então o bot guarda o que já viu e mostra só o que apareceu depois. Na 1ª vez cria a base e mostra os promissores (poucas vendas, nota alta).`);
+  if (!hasDb()) return say(chat, "⚠️ Banco não configurado.");
+  await tg("sendChatAction", { chat_id: chat, action: "typing" }).catch(() => {});
+  const key = arg.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().replace(/\s+/g, "-");
+  const cat = CATEGORIAS[key] || CATEGORIAS[CAT_ALIAS[key]];
+  return novosCore(chat, { catId: cat ? cat[0] : null, keyword: cat ? "" : arg, label: cat ? cat[1] : arg, ref: ("novos_" + (cat ? `c${cat[0]}` : key)).slice(0, 60), again: `/novos ${arg}` });
+}
+
+// /ids 10 vestido de festa → busca, coloca os melhores na vitrine e devolve só a relação de IDs (para os carrosséis)
+async function idsBusca(chat, arg) {
+  if (!arg) return say(chat, "Ex.: <b>/ids 10 vestido de festa</b> · <b>/ids 10 vestido de festa até 120</b> · <b>/ids 8 bolsa de 50 a 100</b>\nBusca os melhores produtos, coloca na vitrine e devolve a lista de IDs (para o carrossel). Sem número, traz 10 (máximo 20).");
+  if (!hasDb()) return say(chat, "Supabase não configurado na Vercel.");
+  await tg("sendChatAction", { chat_id: chat, action: "typing" }).catch(() => {});
+  // faixa de preço: "até 120", "de 50 até 120", "acima de 50", "a partir de 50" (R$ opcional)
+  let precoMin = null, precoMax = null, resto = arg;
+  const num = "r?\\$?\\s*(\\d+(?:[.,]\\d+)?)";
+  const toN = (x) => Number(String(x).replace(",", "."));
+  const mMin = resto.match(new RegExp(`\\b(?:a partir de|acima de|mais de|min|mín)\\s+${num}`, "i"));
+  if (mMin) { precoMin = toN(mMin[1]); resto = resto.replace(mMin[0], " "); }
+  const mMax = resto.match(new RegExp(`\\b(?:até|ate|max|máx|menos de|abaixo de)\\s+${num}`, "i"));
+  if (mMax) { precoMax = toN(mMax[1]); resto = resto.replace(mMax[0], " "); }
+  if (precoMin == null && precoMax == null) {
+    const mFaixa = resto.match(new RegExp(`\\bde\\s+${num}\\s+(?:a|até|ate)\\s+${num}`, "i"));
+    if (mFaixa) { precoMin = toN(mFaixa[1]); precoMax = toN(mFaixa[2]); resto = resto.replace(mFaixa[0], " "); }
+  }
+  let qtd = 10;
+  const mNum = resto.match(/(?:^|\s)(\d{1,2})(?=\s|$)/);
+  if (mNum) { qtd = Math.min(20, Math.max(1, Number(mNum[1]))); }
+  const keyword = resto.replace(/(?:^|\s)\d{1,2}(?=\s|$)/, " ").replace(/\s+/g, " ").trim();
+  const faixaTxt = precoMin != null && precoMax != null ? ` · ${brl(precoMin)} a ${brl(precoMax)}` : precoMax != null ? ` · até ${brl(precoMax)}` : precoMin != null ? ` · a partir de ${brl(precoMin)}` : "";
+  if (!keyword) return say(chat, "Diga o que buscar. Ex.: /ids 10 vestido de festa");
+
+  const seen = new Map();
+  let failed = 0;
+  for (const sortType of [5, 2]) for (const page of [1, 2]) {
+    try {
+      const { nodes = [] } = await shopeeSearch({ keyword, sortType, page, limit: 50 });
+      for (const n of nodes) { const p = normalize(n); if (!seen.has(p.itemId)) seen.set(p.itemId, p); }
+    } catch { failed++; }
+  }
+  let list = [...seen.values()].filter((p) => p.imageUrl && p.price && (precoMin == null || p.price >= precoMin) && (precoMax == null || p.price <= precoMax));
+  const bons = list.filter((p) => p.rating >= MIN_NOTA && p.sales >= MIN_VENDAS);
+  list = (bons.length >= qtd ? bons : list.filter((p) => !p.rating || p.rating >= 4)).sort((a, b) => score(b) - score(a));
+  if (!list.length) return say(chat, failed && !seen.size ? "⚠️ A Shopee não respondeu agora. Tenta de novo em 1 minuto." : `Nada encontrado para "${esc(keyword)}"${faixaTxt}.`);
+
+  // o que já está na vitrine reaproveita o ID
+  const escolhidos = list.slice(0, qtd);
+  const { data: jaTem } = await db().from("offers").select("id,description").in("description", escolhidos.map((p) => `bot:${p.itemId}`));
+  const idDe = new Map((jaTem || []).map((o) => [o.description, o.id]));
+  const dias = Number(process.env.DIAS_NA_VITRINE || 15);
+  const novos = escolhidos.filter((p) => !idDe.has(`bot:${p.itemId}`));
+  for (let i = 0; i < novos.length; i += 5) {
+    await Promise.all(novos.slice(i, i + 5).map(async (p) => {
+      let link = p.offerLink;
+      try { link = (await shopeeShortLinkSub(p.productLink || p.offerLink, SUB_ID)) || link; } catch { /* usa o link da API */ }
+      const { data: row } = await db().from("offers").insert({
+        kind: "produto", title: p.name.slice(0, 120), description: `bot:${p.itemId}`, image_url: p.imageUrl, price: p.price || null,
+        original_price: p.originalPrice, link, platform: "shopee", active: true,
+        expires_at: dias > 0 ? new Date(Date.now() + dias * 86400000).toISOString() : null,
+      }).select("id").single();
+      if (row) idDe.set(`bot:${p.itemId}`, row.id);
+    }));
+  }
+  const linhas = escolhidos.map((p) => ({ id: idDe.get(`bot:${p.itemId}`), p })).filter((x) => x.id);
+  if (!linhas.length) return say(chat, "⚠️ Não consegui gravar os produtos na vitrine. Tenta de novo.");
+  const txt = [
+    `🔢 <b>${esc(keyword)}</b>${faixaTxt}: ${linhas.length} produtos na vitrine${linhas.length < qtd ? ` (só achei ${linhas.length} nessa faixa)` : ""}`,
+    "",
+    ...linhas.map(({ id, p }) => `<b>#${id}</b> · ${esc(p.name).slice(0, 55)} · ${brl(p.price)}${p.sales ? ` · ${p.sales} vendas` : ""}`),
+    "",
+    `📋 IDs: <code>${linhas.map((x) => x.id).join(", ")}</code>`,
+    novos.length ? `(${novos.length} novos entraram na vitrine por ${dias} dias; os outros já estavam lá)` : "(todos já estavam na vitrine)",
+  ].join("\n");
+  return say(chat, txt);
+}
+
+// ---------- multiplicador de vídeos (/multi) ----------
+// Você grava ganchos (g1, g2…), desenvolvimentos (d1…) e CTAs (c1…) e manda cada vídeo com o rótulo na legenda.
+// O workflow multi-videos.yml emenda combinações diferentes e manda cada vídeo pronto aqui.
+const MULTI_LABEL = /^\/?(g|gancho|d|dev|desenvolvimento|c|cta)\s*(\d{1,2})$/i;
+const multiKey = (chat) => `multi_${chat}`;
+const multiRotulo = (cap) => { const m = cap.match(MULTI_LABEL); return m[1].toLowerCase()[0] + Number(m[2]); }; // g1, d2, c3
+async function multiSessao(chat) {
+  const { data } = await db().from("bot_config").select("value").eq("key", multiKey(chat)).maybeSingle();
+  try { return data?.value ? JSON.parse(data.value) : null; } catch { return null; }
+}
+const multiSalvar = (chat, s) => db().from("bot_config").upsert({ key: multiKey(chat), value: JSON.stringify(s), updated_at: new Date().toISOString() });
+const multiStatus = (s) => {
+  const por = (t) => Object.keys(s.clips).filter((k) => k[0] === t).sort().join(", ") || "nenhum";
+  return `🪄 Produto #${s.oferta} · gerar ${s.qtd} vídeos\n🎣 ganchos: ${por("g")}\n🧩 desenvolvimentos: ${por("d")}\n📣 CTAs: ${por("c")}`;
+};
+
+async function multiCmd(chat, arg) {
+  if (!hasDb()) return say(chat, "⚠️ Banco não configurado.");
+  const a = (arg || "").trim().toLowerCase();
+  if (a === "cancelar" || a === "limpar") { await db().from("bot_config").delete().eq("key", multiKey(chat)); return say(chat, "🗑️ Multiplicador limpo."); }
+  if (a === "pronto" || a === "gerar" || /^pronto\s+\d+$/.test(a)) {
+    const s = await multiSessao(chat);
+    if (!s) return say(chat, "Comece com /multi NÚMERO-DO-PRODUTO. Ex.: /multi 105");
+    const qtdPedida = (a.match(/\d+/) || [])[0];
+    if (qtdPedida) s.qtd = Number(qtdPedida);
+    const t = (x) => Object.keys(s.clips).filter((k) => k[0] === x).length;
+    if (!t("g") || !t("d") || !t("c")) return say(chat, `Faltam clipes. Preciso de pelo menos 1 de cada.\n\n${multiStatus(s)}`);
+    const possiveis = t("g") * t("d") * t("c");
+    s.qtd = Math.min(s.qtd, possiveis);
+    try { await dispatchWorkflow("multi-videos.yml", { oferta: String(s.oferta), qtd: String(s.qtd), clips: JSON.stringify(s.clips) }); }
+    catch (e) { return say(chat, `⚠️ Não consegui iniciar: ${esc(e.message)}`); }
+    return say(chat, `🎬 Montando <b>${s.qtd}</b> vídeos (de ${possiveis} combinações possíveis) do produto #${s.oferta}. Chegam aqui em sequência, em alguns minutos.\n\nQuando terminar, /multi limpar para começar outro.`);
+  }
+  const m = a.match(/^#?(\d+)(?:\s+(\d+))?$/);
+  if (!m) return say(chat, `🪄 <b>Multiplicador de vídeos</b>\n\n1) <b>/multi 105</b> (número do produto na vitrine; opcional: quantos vídeos, ex.: /multi 105 6)\n2) Mande cada vídeo que você gravou com o rótulo na legenda: <b>g1 g2 g3</b> (ganchos), <b>d1 d2 d3</b> (desenvolvimentos), <b>c1 c2 c3</b> (CTAs). Até 20 MB cada.\n3) <b>/multi pronto</b> → o bot sorteia as combinações (sem repetir) e manda os vídeos.\n\n/multi limpar cancela.`);
+  const s = { oferta: Number(m[1]), qtd: Number(m[2] || 6), clips: {}, at: Date.now() };
+  const { data: of } = await db().from("offers").select("id,title").eq("id", s.oferta).maybeSingle();
+  if (!of) return say(chat, `Não achei o produto #${s.oferta} na vitrine.`);
+  await multiSalvar(chat, s);
+  return say(chat, `✅ Produto #${s.oferta} (${esc((of.title || "").slice(0, 60))}). Agora mande os vídeos com a legenda <b>g1</b>, <b>g2</b>, <b>g3</b>, <b>d1</b>… <b>c3</b>.\nQuando terminar: <b>/multi pronto</b>`);
+}
+
+async function multiGuardar(chat, msg, cap) {
+  if (!hasDb()) return say(chat, "⚠️ Banco não configurado.");
+  const s = await multiSessao(chat);
+  if (!s) return say(chat, "Antes de mandar os clipes, diga o produto: /multi NÚMERO (ex.: /multi 105).");
+  const v = msg.video || msg.document;
+  if ((v.file_size || 0) > 20 * 1024 * 1024) return say(chat, "Esse vídeo passa de 20 MB (limite do Telegram para o bot baixar). Mande uma versão menor (ex.: 720p).");
+  const rot = multiRotulo(cap);
+  try {
+    const f = await tg("getFile", { file_id: v.file_id });
+    const res = await fetch(`https://api.telegram.org/file/bot${process.env.TELEGRAM_BOT_TOKEN.trim()}/${f.file_path}`, { cache: "no-store" });
+    const ext = (f.file_path.split(".").pop() || "mp4").toLowerCase();
+    const name = `multi/${chat}/${s.oferta}/${rot}-${Date.now()}.${["mp4", "mov", "webm", "m4v"].includes(ext) ? ext : "mp4"}`;
+    const { error } = await db().storage.from("reels-videos").upload(name, Buffer.from(await res.arrayBuffer()), { contentType: ext === "mov" ? "video/quicktime" : "video/mp4", upsert: true });
+    if (error) throw new Error(error.message);
+    s.clips[rot] = name;
+  } catch (e) { return say(chat, `⚠️ Erro ao guardar ${rot}: ${esc(e.message)}`); }
+  await multiSalvar(chat, s);
+  return say(chat, `✅ <b>${rot}</b> guardado.\n${multiStatus(s)}\n\nQuando terminar: /multi pronto`);
+}
+
+// lojas acompanhadas todo dia pelo workflow lojas-novas.yml (bot_config "lojas_seguidas")
+async function lojasSeguidas(chat, cmd, arg) {
+  if (!hasDb()) return say(chat, "⚠️ Banco não configurado.");
+  const { data } = await db().from("bot_config").select("value").eq("key", "lojas_seguidas").maybeSingle();
+  let lojas = [];
+  try { lojas = JSON.parse(data?.value || "[]"); } catch {}
+  // lista vazia = vale a padrão (mesma do workflow): grava antes de mexer, senão /seguir apagaria as padrão
+  if (!lojas.length) lojas = (process.env.LOJAS_SEGUIDAS || "Lovito,Magalu,WebContinental").split(",").map((x) => x.trim()).filter(Boolean).map((nome) => ({ nome }));
+  const salvar = () => db().from("bot_config").upsert({ key: "lojas_seguidas", value: JSON.stringify(lojas), updated_at: new Date().toISOString() });
+  const nomeDe = (l) => l.nomeLoja || l.nome;
+  const lista = () => (lojas.length ? lojas.map((l) => `• ${esc(nomeDe(l))}`).join("\n") : "(nenhuma)");
+  if (cmd === "seguidas") return say(chat, `🏬 <b>Lojas acompanhadas</b> (novidades todo dia de manhã):\n${lista()}\n\n/seguir nome · /desseguir nome · /novidades (roda agora)`);
+  if (cmd === "novidades") {
+    try { await dispatchWorkflow("lojas-novas.yml", {}); } catch (e) { return say(chat, `⚠️ Não consegui iniciar: ${esc(e.message)}`); }
+    return say(chat, "🔎 Buscando novidades das lojas seguidas… chega aqui em ~1 min.");
+  }
+  if (!arg) return say(chat, `Ex.: /${cmd} lovito\n\n${lista()}`);
+  const n = (x) => String(x).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
+  if (cmd === "seguir") {
+    if (lojas.some((l) => n(l.nome) === n(arg) || n(nomeDe(l)) === n(arg))) return say(chat, `Já estou acompanhando ${esc(arg)}.`);
+    lojas.push({ nome: arg.trim() });
+    await salvar();
+    return say(chat, `✅ Vou acompanhar <b>${esc(arg)}</b>. O bot acha a loja na próxima busca (/novidades roda agora).\n\n${lista()}`);
+  }
+  const antes = lojas.length;
+  lojas = lojas.filter((l) => n(l.nome) !== n(arg) && n(nomeDe(l)) !== n(arg));
+  if (lojas.length === antes) return say(chat, `Não achei "${esc(arg)}" na lista.\n\n${lista()}`);
+  await salvar();
+  return say(chat, `🗑️ Parei de acompanhar ${esc(arg)}.\n\n${lista()}`);
+}
+
+// novidades de uma loja (botão "🆕 Novidades da loja")
+async function novosLoja(chat, shopId) {
+  if (!hasDb()) return say(chat, "⚠️ Banco não configurado.");
+  let nome = "a loja";
+  try { const { nodes = [] } = await shopeeShops({ shopId, limit: 1 }); const sh = nodes.find((n) => String(n.shopId) === String(shopId)) || nodes[0]; if (sh?.shopName) nome = sh.shopName; } catch {}
+  return novosCore(chat, { shopId, label: nome, ref: `novos_s${shopId}`, again: "toque em 🆕 Novidades da loja" });
+}
+
+async function novosCore(chat, { catId = null, keyword = "", shopId = null, label, ref, again }) {
+  await tg("sendChatAction", { chat_id: chat, action: "typing" }).catch(() => {});
+  const found = new Map();
+  let failed = 0;
+  for (const [sortType, page] of [[2, 1], [2, 2], [2, 3], [1, 1], [1, 2]]) {
+    try {
+      const { nodes = [] } = await shopeeSearch({ keyword, catId, shopId, sortType, page, limit: 50 });
+      for (const n of nodes) { const p = normalize(n); if (!found.has(p.itemId)) found.set(p.itemId, p); }
+    } catch { failed++; }
+  }
+  const all = [...found.values()].filter((p) => p.imageUrl && p.price);
+  if (!all.length) return say(chat, failed ? "⚠️ A Shopee não respondeu agora. Tenta de novo em 1 minuto." : `Nada encontrado para "${esc(label)}".`);
+
+  const { data: row } = await db().from("bot_config").select("value").eq("key", ref).maybeSingle();
+  let vistos = [];
+  try { vistos = row?.value ? JSON.parse(row.value) : []; } catch {}
+  const jaVi = new Set(vistos.map(String));
+  const primeira = !row;
+
+  let lista, titulo;
+  if (primeira) {
+    lista = all.filter((p) => p.rating >= 4.7 && p.sales >= 5 && p.sales <= 300).sort((a, b) => b.commission - a.commission);
+    titulo = `🆕 <b>${esc(label)}</b>: base criada com ${all.length} produtos. Daqui pra frente mostro só o que aparecer de novo (volte depois: ${esc(again)}).\nPor enquanto, os <b>promissores</b> (poucas vendas, nota alta):`;
+  } else {
+    lista = all.filter((p) => !jaVi.has(String(p.itemId)) && (!p.rating || p.rating >= 4)).sort((a, b) => b.commission - a.commission);
+    titulo = lista.length ? `🆕 <b>${esc(label)}</b>: ${lista.length} produtos novos desde a última vez` : `🆕 <b>${esc(label)}</b>: nenhum produto novo desde a última vez (${all.length} conferidos).`;
+  }
+  // guarda tudo o que viu agora (limite para não crescer sem fim)
+  // (na rodada normal, os novos que não couberam nos 6 mostrados continuam "não vistos" para a próxima)
+  const naoMostrados = new Set(primeira ? [] : lista.slice(6).map((p) => String(p.itemId)));
+  const todos = [...new Set([...vistos.map(String), ...all.map((p) => String(p.itemId)).filter((id) => !naoMostrados.has(id))])].slice(-2500);
+  await db().from("bot_config").upsert({ key: ref, value: JSON.stringify(todos), updated_at: new Date().toISOString() });
+
+  await say(chat, titulo);
+  if (!lista.length) return;
+  const inShop = new Set();
+  const { data } = await db().from("offers").select("description").like("description", "bot:%");
+  for (const o of data || []) inShop.add(o.description.slice(4));
+  for (const p of lista.slice(0, 6)) {
+    const caption = [
+      `<b>${esc(p.name).slice(0, 200)}</b>`,
+      `💰 ${brl(p.price)}`,
+      commissionLine(p),
+      `⭐ ${p.rating || "sem nota"} · ${p.sales} vendas recentes`,
+      `📷 ${p.productLink}`,
+    ].join("\n");
+    const btn = inShop.has(p.itemId)
+      ? [{ text: "✅ Já está na vitrine", callback_data: "noop" }]
+      : [{ text: "➕ Colocar na vitrine", callback_data: `add:${p.shopId}:${p.itemId}` }];
+    const extra = { reply_markup: { inline_keyboard: [btn] } };
+    try { await tg("sendPhoto", { chat_id: chat, photo: p.imageUrl, caption, parse_mode: "HTML", ...extra }); }
+    catch { await say(chat, caption, extra); }
+  }
+  if (lista.length > 6) await say(chat, `(+${lista.length - 6} novos ainda não mostrados: ${esc(again)} de novo para ver o resto)`);
 }
 
 // modo "b" = comissão + vendas/nota; "c" = só comissão
@@ -296,6 +541,10 @@ async function onButton(q) {
   if (data.startsWith("lp:")) { // produtos da loja
     await tg("answerCallbackQuery", { callback_query_id: q.id });
     return search(chat, { shopId: data.split(":")[1], label: "Produtos da loja", modo: "b" });
+  }
+  if (data.startsWith("nv:")) {
+    await tg("answerCallbackQuery", { callback_query_id: q.id, text: "Buscando novidades…" });
+    return novosLoja(chat, data.split(":")[1]);
   }
   if (data.startsWith("ls:")) return addShop(chat, q, data.split(":")[1]);
   if (data.startsWith("cjv:")) return cjUsar(chat, q, data.slice(4));
@@ -533,6 +782,8 @@ async function searchShops(chat, name) {
     ].filter(Boolean).join("\n");
     const extra = { reply_markup: { inline_keyboard: [[
       { text: "🛍️ Produtos da loja", callback_data: `lp:${sh.shopId}` },
+      { text: "🆕 Novidades da loja", callback_data: `nv:${sh.shopId}` },
+    ], [
       { text: "➕ Loja na vitrine", callback_data: `ls:${sh.shopId}` },
     ]] } };
     if (sh.imageUrl) {
@@ -569,7 +820,7 @@ async function addShop(chat, q, shopId) {
   if (error) return say(chat, `Erro ao gravar: ${esc(error.message)}`);
   if (q.message?.message_id) {
     await tg("editMessageReplyMarkup", { chat_id: chat, message_id: q.message.message_id,
-      reply_markup: { inline_keyboard: [[{ text: "🛍️ Produtos da loja", callback_data: `lp:${shopId}` }, { text: `✅ Na vitrine #${row.id}`, callback_data: "noop" }]] } }).catch(() => {});
+      reply_markup: { inline_keyboard: [[{ text: "🛍️ Produtos da loja", callback_data: `lp:${shopId}` }, { text: "🆕 Novidades", callback_data: `nv:${shopId}` }], [{ text: `✅ Na vitrine #${row.id}`, callback_data: "noop" }]] } }).catch(() => {});
   }
   return say(chat, `✅ <b>${esc(sh.shopName)}</b> está na vitrine em "Cupons do momento" (#${row.id}, subId lojasite).\n🔗 ${link}`);
 }
@@ -779,6 +1030,7 @@ async function onVideo(msg) {
   const chat = msg.chat.id;
   if (!isAllowed(chat)) return say(chat, `Este bot é privado. Seu chat: <code>${chat}</code>`);
   const cap = (msg.caption || "").trim();
+  if (MULTI_LABEL.test(cap)) return multiGuardar(chat, msg, cap);
   const shopeeUrl = (cap.match(/https?:\/\/(?:s\.shopee\.com\.br|(?:[a-z]{2,3}\.)?shope\.ee|(?:[a-z]{2,3}\.)?shp\.ee|(?:www\.)?shopee\.com\.br)\/[^\s)>\]]+/i) || [])[0];
   // /roteiro na legenda do vídeo: transcreve a fala e a IA reescreve com as nossas palavras
   if (/^\/?traduzir\b/i.test(cap)) {
