@@ -6,7 +6,7 @@ import { createHash } from "crypto";
 import { searchOffers, hasShopeeApi } from "./lib/shopee.mjs";
 import { normalize } from "./lib/escolha.mjs";
 import { agrupa, pontua, top, melhoresLinks, termoBusca } from "./lib/oportunidades.mjs";
-import { KEYWORDS_PADRAO, TOP, LINKS_POR_GRUPO, CACHE_HORAS, PAGINAS, MIN_NOTA } from "./oportunidades.config.mjs";
+import { KEYWORDS_PADRAO, TOP, LINKS_POR_GRUPO, CACHE_HORAS, PAGINAS_POR_ORDEM, MIN_NOTA, MAX_VENDAS, MIN_VENDAS, CACHE_VENDAS_ATE } from "./oportunidades.config.mjs";
 
 const env = (k, d = "") => (process.env[k] ?? "").trim() || d;
 const log = (...m) => console.log(new Date().toLocaleTimeString("pt-BR"), ...m);
@@ -44,14 +44,19 @@ async function produtosDa(sb, keyword) {
     if (c && Date.now() - c.at < CACHE_HORAS * 3600000) { log(`"${keyword}": cache (${c.ads.length} anúncios)`); return { ads: c.ads, cache: true }; }
   } catch {}
   const vistos = new Map();
-  for (const [sortType, page] of PAGINAS) {
-    try {
-      const { nodes = [] } = await buscaComRetry({ keyword, sortType, page, limit: 50 });
-      for (const n of nodes) { const p = normalize(n); if (!vistos.has(p.itemId)) vistos.set(p.itemId, p); }
-    } catch (e) { log(`"${keyword}" página falhou: ${e.message}`); }
-    await sleep(400);
+  for (const [ordem, paginas] of Object.entries(PAGINAS_POR_ORDEM)) {
+    for (let page = 1; page <= paginas; page++) {
+      let mais = true;
+      try {
+        const r = await buscaComRetry({ keyword, sortType: Number(ordem), page, limit: 50 });
+        for (const n of r.nodes || []) { const p = normalize(n); if (!vistos.has(p.itemId)) vistos.set(p.itemId, p); }
+        mais = r.pageInfo?.hasNextPage !== false && (r.nodes || []).length > 0;
+      } catch (e) { log(`"${keyword}" ordem ${ordem} página ${page} falhou: ${e.message}`); }
+      await sleep(400);
+      if (!mais) break;
+    }
   }
-  const ads = [...vistos.values()].filter((p) => p.price).map((p) => ({
+  const ads = [...vistos.values()].filter((p) => p.price && p.sales <= CACHE_VENDAS_ATE).map((p) => ({
     itemId: p.itemId, name: p.name, price: p.price, sales: p.sales, rating: p.rating, rate: p.commission,
     shopName: p.shopName, offerLink: p.offerLink || p.productLink, productLink: p.productLink,
   }));
@@ -64,6 +69,7 @@ async function main() {
   if (!hasShopeeApi()) throw new Error("Configure SHOPEE_APP_ID e SHOPEE_APP_SECRET");
   if (!TOKEN || !CHAT) throw new Error("Configure TELEGRAM_BOT_TOKEN e TELEGRAM_CHAT_ID");
   const sb = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), { auth: { persistSession: false } });
+  const maxVendas = Number(env("OPP_MAX_VENDAS")) || MAX_VENDAS;
   const lista = env("OPP_KEYWORDS") ? env("OPP_KEYWORDS").split(",").map((x) => x.trim()).filter(Boolean) : KEYWORDS_PADRAO;
 
   const todos = new Map();
@@ -73,11 +79,13 @@ async function main() {
     if (cache) cacheCount++;
     for (const a of ads) if (!todos.has(a.itemId)) todos.set(a.itemId, a);
   }
-  const grupos = pontua(agrupa([...todos.values()]));
+  const todosGrupos = agrupa([...todos.values()].filter((a) => a.sales <= maxVendas));
+  const grupos = pontua(todosGrupos.filter((g) => g.vendas >= MIN_VENDAS && g.vendas <= maxVendas));
+  log(`${todos.size} anúncios; ${todosGrupos.length} grupos com anúncios ≤ ${maxVendas} vendas; ${grupos.length} grupos com soma entre ${MIN_VENDAS} e ${maxVendas}`);
   const escolhidos = top(grupos, TOP);
-  if (!escolhidos.length) { await tg(`🔎 Nada encontrado para: ${esc(lista.join(", "))}`); return; }
+  if (!escolhidos.length) { await tg(`🔎 Nenhum produto de <b>${esc(lista.join(", "))}</b> com ${MIN_VENDAS} a ${maxVendas} vendas somadas (nota mínima ${String(MIN_NOTA).replace(".", ",")}). Tente aumentar o limite: /oportunidades ${esc(lista[0])} até ${maxVendas * 3} vendas`); return; }
 
-  await tg(`🎯 <b>Oportunidades</b>: ${esc(lista.join(" · "))}\n${todos.size} anúncios analisados, ${grupos.length} produtos agrupados (nota mínima ${String(MIN_NOTA).replace(".", ",")}).\n${cacheCount ? `(${cacheCount} de ${lista.length} buscas vieram do cache de ${CACHE_HORAS} h)\n` : ""}Top ${escolhidos.length}, do maior potencial ao menor:`);
+  await tg(`🎯 <b>Oportunidades</b>: ${esc(lista.join(" · "))}\n${todos.size} anúncios analisados, ${grupos.length} produtos com <b>${MIN_VENDAS} a ${maxVendas} vendas</b> no total (pouca concorrência de vídeo). Nota mínima ${String(MIN_NOTA).replace(".", ",")}.\n${cacheCount ? `(${cacheCount} de ${lista.length} buscas vieram do cache de ${CACHE_HORAS} h)\n` : ""}Top ${escolhidos.length}, do maior potencial ao menor:`);
   let i = 0;
   for (const g of escolhidos) {
     i++;
