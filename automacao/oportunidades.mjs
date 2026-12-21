@@ -17,10 +17,18 @@ const CHAT = env("OPP_CHAT") || env("TELEGRAM_CHAT_ID"), TOKEN = env("TELEGRAM_B
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function tg(text) {
-  const r = await fetch(`https://api.telegram.org/bot${TOKEN}/sendMessage`, { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ chat_id: CHAT, text: text.slice(0, 4000), parse_mode: "HTML", disable_web_page_preview: true }), signal: AbortSignal.timeout(30000) });
-  const j = await r.json().catch(() => ({}));
-  if (!j.ok) throw new Error(`Telegram: ${j.description || r.status}`);
+  for (let t = 1; ; t++) {
+    try {
+      const r = await fetch(`https://api.telegram.org/bot${TOKEN}/sendMessage`, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ chat_id: CHAT, text: text.slice(0, 4000), parse_mode: "HTML", disable_web_page_preview: true }), signal: AbortSignal.timeout(30000) });
+      const j = await r.json().catch(() => ({}));
+      if (!j.ok) throw new Error(`Telegram: ${j.description || r.status}`);
+      return;
+    } catch (e) {
+      if (t >= 4 || /Telegram:/.test(e.message) && !/retry|Too Many|429/i.test(e.message)) throw e;
+      await sleep(2000 * t);
+    }
+  }
 }
 
 // espera e tenta de novo quando a Shopee limita a taxa de chamadas
