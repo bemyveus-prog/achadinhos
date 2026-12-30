@@ -1,0 +1,40 @@
+name: Baixar YouTube (estudo)
+
+# Disparado pelo bot (/yt LINK): vídeo + áudio + transcrição + análise, só para referência/modelagem.
+on:
+  workflow_dispatch:
+    inputs:
+      link:
+        description: "Link do YouTube / Shorts"
+        required: true
+      chat:
+        description: "Chat do Telegram que recebe o resultado"
+        default: ""
+
+jobs:
+  yt:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: automacao
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      YT_COOKIES: ${{ secrets.YT_COOKIES }}
+      YT_LINK: ${{ inputs.link }}
+      YT_CHAT: ${{ inputs.chat }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: automacao/package-lock.json
+      - run: npm ci
+      - name: yt-dlp e ffmpeg
+        run: |
+          pip install -q -U "yt-dlp[default]" --break-system-packages
+          sudo apt-get install -y -qq ffmpeg nodejs >/dev/null
+      - run: node yt.mjs

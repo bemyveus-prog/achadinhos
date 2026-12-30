@@ -30,6 +30,7 @@ const AJUDA = `🤖 <b>Bot de ofertas</b>
 <b>/comissao</b> fone bluetooth → só pela maior comissão, mesmo com poucas vendas
 <b>/categoria</b> motos → os melhores da categoria
 <b>/loja</b> nome → lojas; cada uma tem o botão 🆕 Novidades (o que apareceu na loja desde a última vez)
+<b>/yt</b> LINK → baixa Short do YouTube + áudio + transcrição + análise (só estudo)
 <b>/storyboard</b> LINK 6 → prancha de storyboard (imagem) + roteiro de cada cena a partir de um produto da Shopee
 <b>/oportunidades</b> mochila escolar → produtos com poucas vendas (até 100) e vários anúncios = pouca concorrência de vídeo. Ex.: /oportunidades lancheira até 200 vendas. Sem palavra: lista padrão
 <b>/ids</b> 10 vestido de festa → busca, põe os melhores na vitrine e devolve só a lista de IDs (para carrosséis)
@@ -224,6 +225,13 @@ async function onText(msg) {
     return search(chat, { catId: cat[0], label: cat[1], modo: "b" });
   }
   if (cmd === "multi") return multiCmd(chat, arg);
+  if (cmd === "yt") {
+    const ml = (arg || "").match(/https?:\/\/\S+/);
+    if (!ml || !/youtube\.com|youtu\.be/i.test(ml[0])) return say(chat, "Ex.: <b>/yt LINK-DO-SHORT</b>\nBaixa o vídeo, extrai o áudio e a transcrição e faz a análise (gancho, estrutura, CTA) para você modelar. Só para estudo, não repostar.");
+    try { await dispatchWorkflow("yt.yml", { link: ml[0], chat: String(chat) }); }
+    catch (e) { return say(chat, `⚠️ Não consegui iniciar: ${esc(e.message)}`); }
+    return say(chat, "📥 Baixando e transcrevendo… chega aqui em 2 a 4 minutos.");
+  }
   if (cmd === "storyboard") {
     const mlink = (arg || "").match(/https?:\/\/\S+/);
     if (!mlink) return say(chat, "Ex.: <b>/storyboard LINK-DA-SHOPEE 6</b>\nO número de cenas é opcional (2 a 12). Sem número, o Claude decide entre 4 e 8.\nO bot devolve a prancha do storyboard (imagem) e o texto de cada cena com um prompt em inglês para gerar o clipe em IA.");
