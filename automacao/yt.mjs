@@ -80,7 +80,7 @@ async function main() {
   if (texto.length < 20) {
     log("sem legenda; transcrevendo com Whisper");
     sh("pip", ["install", "-q", "-U", "faster-whisper", "av", "--break-system-packages"]);
-    const py = `from faster_whisper import WhisperModel\nm=WhisperModel("small",compute_type="int8")\ns,_=m.transcribe(r"${apath}",vad_filter=True)\nprint(" ".join(x.text.strip() for x in s))`;
+    const py = `import subprocess, numpy as np\nfrom faster_whisper import WhisperModel\nraw=subprocess.run(["ffmpeg","-v","quiet","-i",r"${apath}","-f","f32le","-ac","1","-ar","16000","-"],capture_output=True).stdout\naudio=np.frombuffer(raw,dtype=np.float32)\nm=WhisperModel("small",compute_type="int8")\ns,_=m.transcribe(audio,vad_filter=True)\nprint(" ".join(x.text.strip() for x in s))`;
     texto = sh("python3", ["-c", py], { timeout: 600000 }).trim(); fonte = "Whisper (áudio)";
   }
   const { writeFile } = await import("fs/promises");
