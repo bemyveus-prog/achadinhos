@@ -36,4 +36,5 @@ jobs:
       - name: yt-dlp
         run: |
           pip install -q -U "yt-dlp[default]" --break-system-packages
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
       - run: node yt.mjs
