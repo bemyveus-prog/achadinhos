@@ -48,12 +48,12 @@ async function main() {
   if (!/^https?:\/\/(www\.|m\.)?(youtube\.com|youtu\.be)\//i.test(link)) throw new Error("Manda um link do YouTube: /yt LINK");
   await rm(DIR, { recursive: true, force: true }); await mkdir(DIR, { recursive: true });
   const cookies = env("YT_COOKIES");
-  const base = ["--no-playlist", "--no-warnings", "-o", path.join(DIR, "v.%(ext)s")];
+  const base = ["--no-playlist", "--no-warnings", "--js-runtimes", "node", "--remote-components", "ejs:github", "-o", path.join(DIR, "v.%(ext)s")];
   if (cookies) { const { writeFile } = await import("fs/promises"); await writeFile("/tmp/yt-cookies.txt", cookies); base.push("--cookies", "/tmp/yt-cookies.txt"); }
 
   log("lendo informações");
   let info;
-  try { info = JSON.parse(sh("yt-dlp", [...base, "-J", link])); }
+  try { info = JSON.parse(sh("yt-dlp", [...base, "--ignore-no-formats-error", "-J", link])); }
   catch (e) {
     const m = String(e.stderr || e.message);
     if (/sign in|bot|confirm/i.test(m)) throw new Error("O YouTube bloqueou o servidor do GitHub (pede login). Para liberar, coloque o cookie do seu YouTube no GitHub Secrets (YT_COOKIES). Posso te explicar como.");
@@ -63,7 +63,7 @@ async function main() {
   log("título:", titulo, "| duração", info.duration);
 
   // vídeo (até 720p) e áudio
-  sh("yt-dlp", [...base, "-f", "bv*[height<=720]+ba/b[height<=720]/b", "--merge-output-format", "mp4", link]);
+  sh("yt-dlp", [...base, "-f", "bv*[height<=720]+ba/b[height<=720]/bv*+ba/b", "--merge-output-format", "mp4", link]);
   const arqs = await readdir(DIR);
   const video = arqs.find((f) => f.startsWith("v.") && f.endsWith(".mp4"));
   if (!video) throw new Error("O download não gerou o vídeo.");
