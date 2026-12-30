@@ -79,7 +79,7 @@ async function main() {
   } catch {}
   if (texto.length < 20) {
     log("sem legenda; transcrevendo com Whisper");
-    sh("pip", ["install", "-q", "faster-whisper", "--break-system-packages"]);
+    sh("pip", ["install", "-q", "-U", "faster-whisper", "av", "--break-system-packages"]);
     const py = `from faster_whisper import WhisperModel\nm=WhisperModel("small",compute_type="int8")\ns,_=m.transcribe(r"${apath}",vad_filter=True)\nprint(" ".join(x.text.strip() for x in s))`;
     texto = sh("python3", ["-c", py], { timeout: 600000 }).trim(); fonte = "Whisper (áudio)";
   }
