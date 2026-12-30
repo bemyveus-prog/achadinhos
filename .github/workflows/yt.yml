@@ -33,8 +33,7 @@ jobs:
           cache: npm
           cache-dependency-path: automacao/package-lock.json
       - run: npm ci
-      - name: yt-dlp e ffmpeg
+      - name: yt-dlp
         run: |
           pip install -q -U "yt-dlp[default]" --break-system-packages
-          sudo apt-get install -y -qq ffmpeg nodejs >/dev/null
       - run: node yt.mjs
